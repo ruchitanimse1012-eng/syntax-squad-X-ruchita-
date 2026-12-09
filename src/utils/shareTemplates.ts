@@ -7,16 +7,15 @@ export function buildGuestInviteDraft(
   const firstItem = approved.schedule[0];
   const lastItem = approved.schedule[approved.schedule.length - 1];
   const guestFacingStart =
-    approved.schedule.find((s) => !/(setup|load-in|soundcheck|rigging)/i.test(s.title)) ??
-    firstItem;
+    approved.schedule.find(
+      (s) => !/(setup|load-in|soundcheck|rigging)/i.test(s.title)
+    ) ?? firstItem;
 
   const startTime = guestFacingStart?.start ?? '09:00';
   const endTime = lastItem?.end ?? '18:00';
 
   const highlights = approved.schedule
-    .filter(
-      (s) => !/(setup|load-in|soundcheck|rigging|teardown|reset)/i.test(s.title)
-    )
+    .filter((s) => !/(setup|load-in|soundcheck|rigging|teardown|reset)/i.test(s.title))
     .slice(0, 4)
     .map((s) => `• ${s.start} – ${s.title}`)
     .join('\n');

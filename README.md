@@ -150,13 +150,17 @@ cp .env.example .env.local   # Optional: add GEMINI_API_KEY or OPENAI_API_KEY
 npm run dev
 ```
 
-Run tests and production build:
+Run tests, lint, typecheck, and production build:
 
 ```bash
-npm run test:validators
-npm run test:smoke
+npm run typecheck
+npm run lint
+npm run format:check
+npm run test:coverage
 npm run build
 ```
+
+> **Bundle Optimization & Quality Audit:** Lazy-loading secondary screens/modals (`React.lazy`) and dynamically importing `jspdf` reduced the initial JS bundle from `836.14 kB` (`257.84 kB` gzip) to `375.73 kB` (`115.40 kB` gzip). Added in-memory TTL caching (`src/lib/cache.ts`), parallel post-revision re-checks (`Promise.all`), strict ESLint (`--max-warnings=0`), Prettier, sliding-window rate limiting (`src/lib/rateLimit.ts`), Vercel security headers (`vercel.json`), Dependabot (`.github/dependabot.yml`), and `axe-core` accessibility tests.
 
 ---
 

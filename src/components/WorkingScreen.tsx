@@ -82,7 +82,7 @@ export function WorkingScreen({
   health,
   isRunning,
   onAbort,
-}: WorkingScreenProps) {
+}: WorkingScreenProps): React.JSX.Element {
   const roles: AgentRole[] = ['mastermind', 'workhorse', 'devils_advocate'];
 
   return (
@@ -99,7 +99,8 @@ export function WorkingScreen({
             Planning {input.eventType}
           </h2>
           <p className="mt-1 text-sm text-stone-600">
-            {input.guests} guests • ₹{input.budget.toLocaleString('en-IN')} • {input.date}
+            {input.guests} guests • ₹{input.budget.toLocaleString('en-IN')} •{' '}
+            {input.date}
           </p>
         </div>
 
@@ -114,7 +115,10 @@ export function WorkingScreen({
       </div>
 
       {/* Live Plan Health Score */}
-      <div className="rounded-2xl border border-stone-200 bg-white p-5">
+      <div
+        aria-live="polite"
+        className="rounded-2xl border border-stone-200 bg-white p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
@@ -192,7 +196,9 @@ export function WorkingScreen({
                           : 'border-stone-200 bg-stone-50 text-stone-500'
                     }`}
                   >
-                    {isWorking && <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-600" />}
+                    {isWorking && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-600" />
+                    )}
                     {isDone && <CheckCircle2 className="h-3.5 w-3.5 text-stone-700" />}
                     {cardStatus}
                   </span>
@@ -239,7 +245,9 @@ export function WorkingScreen({
                       {idx + 1}. {step.title}
                     </span>
                     <span className="font-mono text-xs font-semibold text-stone-600">
-                      {step.round > 0 ? `R${step.round}/${step.maxRounds}` : `0/${step.maxRounds}`}
+                      {step.round > 0
+                        ? `R${step.round}/${step.maxRounds}`
+                        : `0/${step.maxRounds}`}
                     </span>
                   </div>
                   <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-stone-600">
@@ -272,7 +280,8 @@ export function WorkingScreen({
           <div>
             <h3 className="text-sm font-bold text-stone-900">Live Agent Debate</h3>
             <p className="text-xs text-stone-500">
-              Watch Devil&apos;s Advocate challenge drafts and Workhorse respond with fixes
+              Watch Devil&apos;s Advocate challenge drafts and Workhorse respond with
+              fixes
             </p>
           </div>
           <span className="font-mono text-xs text-stone-500">
@@ -290,7 +299,8 @@ export function WorkingScreen({
                 : ev.agent === 'code_checks'
                   ? ShieldCheck
                   : null;
-            const isChallenge = ev.status === 'rework' && ev.agent === 'devils_advocate';
+            const isChallenge =
+              ev.status === 'rework' && ev.agent === 'devils_advocate';
             const isFixReply = ev.status === 'rework' && ev.agent === 'workhorse';
             const isVerified = ev.status === 'passed' && ev.agent === 'devils_advocate';
 
@@ -322,7 +332,11 @@ export function WorkingScreen({
                       : 'border-stone-200 bg-white text-stone-700'
                   }`}
                 >
-                  {RoleIcon ? <RoleIcon className="h-4 w-4" /> : ACTOR_LABEL[ev.agent][0]}
+                  {RoleIcon ? (
+                    <RoleIcon className="h-4 w-4" />
+                  ) : (
+                    ACTOR_LABEL[ev.agent][0]
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -349,7 +363,9 @@ export function WorkingScreen({
                     </div>
                     <span className="font-mono text-xs text-stone-500">{ev.time}</span>
                   </div>
-                  <p className="mt-1 text-sm leading-relaxed text-stone-800">{ev.message}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-stone-800">
+                    {ev.message}
+                  </p>
                 </div>
               </div>
             );
@@ -359,3 +375,4 @@ export function WorkingScreen({
     </div>
   );
 }
+export default WorkingScreen;

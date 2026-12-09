@@ -49,7 +49,12 @@ export function buildEventPlanPdf(params: {
 
   const addWrappedLine = (
     text: string,
-    opts?: { bold?: boolean; size?: number; indent?: number; color?: [number, number, number] }
+    opts?: {
+      bold?: boolean;
+      size?: number;
+      indent?: number;
+      color?: [number, number, number];
+    }
   ) => {
     const size = opts?.size ?? 10;
     const indent = opts?.indent ?? 0;

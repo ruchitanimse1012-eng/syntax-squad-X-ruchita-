@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   Calendar,
   IndianRupee,
@@ -11,7 +11,8 @@ import {
 import { SAMPLE_EVENTS } from '../engine/prompts';
 import type { EngineMode, EventInput } from '../engine/types';
 import type { SavedEventPlan } from '../utils/savedPlans';
-import { ComparePlansModal } from './ComparePlansModal';
+
+const ComparePlansModal = lazy(() => import('./ComparePlansModal'));
 
 interface StartScreenProps {
   input: EventInput;
@@ -31,7 +32,7 @@ export function StartScreen({
   onStart,
   onOpenSaved,
   onDeleteSaved,
-}: StartScreenProps) {
+}: StartScreenProps): React.JSX.Element {
   const [compareOpen, setCompareOpen] = useState(false);
   const perGuest =
     input.guests > 0 && input.budget > 0 ? Math.round(input.budget / input.guests) : 0;
@@ -48,7 +49,8 @@ export function StartScreen({
           Plan your event with three AI agents
         </h2>
         <p className="mt-3 text-base leading-relaxed text-stone-600">
-          Enter your event details below. The Mastermind, Workhorse, and Devil&apos;s Advocate will build, audit, and refine your plan before you approve it.
+          Enter your event details below. The Mastermind, Workhorse, and Devil&apos;s
+          Advocate will build, audit, and refine your plan before you approve it.
         </p>
       </div>
 
@@ -171,7 +173,8 @@ export function StartScreen({
               className="mb-1.5 block text-sm font-semibold text-stone-800"
               htmlFor="eventNotes"
             >
-              Notes &amp; preferences <span className="font-normal text-stone-500">(optional)</span>
+              Notes &amp; preferences{' '}
+              <span className="font-normal text-stone-500">(optional)</span>
             </label>
             <textarea
               id="eventNotes"
@@ -260,12 +263,16 @@ export function StartScreen({
         </section>
       )}
 
-      <ComparePlansModal
-        open={compareOpen}
-        plans={savedPlans}
-        onClose={() => setCompareOpen(false)}
-        onOpenPlan={onOpenSaved}
-      />
+      {compareOpen && (
+        <Suspense fallback={null}>
+          <ComparePlansModal
+            open={compareOpen}
+            plans={savedPlans}
+            onClose={() => setCompareOpen(false)}
+            onOpenPlan={onOpenSaved}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

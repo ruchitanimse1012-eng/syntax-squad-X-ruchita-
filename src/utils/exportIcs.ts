@@ -20,7 +20,10 @@ export function buildEventIcsContent(
   input: EventInput,
   schedule: ScheduleItem[]
 ): string {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d+Z$/, 'Z');
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -48,10 +51,7 @@ export function buildEventIcsContent(
   return lines.join('\r\n');
 }
 
-export function downloadEventIcs(
-  input: EventInput,
-  schedule: ScheduleItem[]
-): void {
+export function downloadEventIcs(input: EventInput, schedule: ScheduleItem[]): void {
   const content = buildEventIcsContent(input, schedule);
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);

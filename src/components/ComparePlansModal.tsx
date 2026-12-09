@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, ArrowLeftRight, FolderOpen } from 'lucide-react';
 import type { SavedEventPlan } from '../utils/savedPlans';
 
@@ -16,12 +16,9 @@ function PlanMetricsColumn({
   plan: SavedEventPlan;
   onOpen: () => void;
 }) {
-  const perGuest = Math.round(
-    plan.input.budget / Math.max(1, plan.input.guests)
-  );
+  const perGuest = Math.round(plan.input.budget / Math.max(1, plan.input.guests));
   const firstStart = plan.approved.schedule[0]?.start ?? '—';
-  const lastEnd =
-    plan.approved.schedule[plan.approved.schedule.length - 1]?.end ?? '—';
+  const lastEnd = plan.approved.schedule[plan.approved.schedule.length - 1]?.end ?? '—';
   const reserve =
     plan.approved.budget.find((b) =>
       /(reserve|contingency|emergency|buffer)/i.test(`${b.category} ${b.note}`)
@@ -102,9 +99,18 @@ export function ComparePlansModal({
   plans,
   onClose,
   onOpenPlan,
-}: ComparePlansModalProps) {
+}: ComparePlansModalProps): React.JSX.Element | null {
   const [leftId, setLeftId] = useState<string>(() => plans[0]?.id ?? '');
   const [rightId, setRightId] = useState<string>(() => plans[1]?.id ?? '');
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open || plans.length < 2) return null;
 
@@ -112,21 +118,27 @@ export function ComparePlansModal({
   const rightPlan = plans.find((p) => p.id === rightId) ?? plans[1];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-3 sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="compare-plans-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-3 sm:p-4"
+    >
       <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between border-b border-stone-200 pb-4">
           <div className="flex items-center gap-2">
-            <ArrowLeftRight className="h-4 w-4 text-orange-600" />
-            <h2 className="text-lg font-bold text-stone-900">
+            <ArrowLeftRight className="h-4 w-4 text-orange-600" aria-hidden="true" />
+            <h2 id="compare-plans-title" className="text-lg font-bold text-stone-900">
               Compare Saved Plans
             </h2>
           </div>
           <button
             type="button"
+            aria-label="Close comparison modal"
             onClick={onClose}
             className="rounded-lg border border-stone-200 bg-stone-50 p-2 text-stone-600 hover:bg-stone-100 hover:text-stone-900"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -178,3 +190,4 @@ export function ComparePlansModal({
     </div>
   );
 }
+export default ComparePlansModal;

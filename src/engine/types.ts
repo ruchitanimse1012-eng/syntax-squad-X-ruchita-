@@ -28,7 +28,7 @@ export interface MastermindOutput {
 
 export interface ScheduleItem {
   start: string; // HH:MM
-  end: string;   // HH:MM
+  end: string; // HH:MM
   title: string;
   owner: string;
 }

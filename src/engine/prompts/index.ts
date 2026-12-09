@@ -31,7 +31,8 @@ export const AGENT_PROMPTS: Record<AgentRole, AgentPromptSpec> = {
     name: 'The Mastermind',
     tagline: 'Event planning lead',
     systemPrompt: MASTERMIND_PROMPT,
-    outputSchema: '{ "steps": [ { "id": "schedule", "instruction": "", "rules": [""] } ] }',
+    outputSchema:
+      '{ "steps": [ { "id": "schedule", "instruction": "", "rules": [""] } ] }',
   },
   workhorse: {
     role: 'workhorse',
@@ -85,7 +86,8 @@ export const SAMPLE_EVENTS: SamplePreset[] = [
       date: futureDate(14),
       budget: 180000,
       guests: 120,
-      notes: '12-hour sprint with judging demos, vegetarian & vegan meals, live projector A/V.',
+      notes:
+        '12-hour sprint with judging demos, vegetarian & vegan meals, live projector A/V.',
     },
   },
   {

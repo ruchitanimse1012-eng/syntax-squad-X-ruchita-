@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { X, Cpu, ShieldCheck, Server } from 'lucide-react';
 import { AGENT_PROMPTS } from '../engine/prompts';
 import type { AgentRole, EngineConfig, EngineMode } from '../engine/types';
@@ -9,26 +10,46 @@ interface AgentConfigModalProps {
   onChange: (next: EngineConfig) => void;
 }
 
-export function AgentConfigModal({ open, config, onClose, onChange }: AgentConfigModalProps) {
+/** Modal for selecting execution mode (Demo Backup vs Server Live AI) and inspecting prompts. */
+export function AgentConfigModal({
+  open,
+  config,
+  onClose,
+  onChange,
+}: AgentConfigModalProps): React.JSX.Element | null {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const roles: AgentRole[] = ['mastermind', 'workhorse', 'devils_advocate'];
 
-  const handleModeChange = (mode: EngineMode) => {
+  const handleModeChange = (mode: EngineMode): void => {
     onChange({ ...config, mode });
   };
 
-  const handleProviderChange = (provider: 'gemini' | 'openai') => {
+  const handleProviderChange = (provider: 'gemini' | 'openai'): void => {
     const model = provider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o-mini';
     onChange({ ...config, mode: 'server_live', provider, model });
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-3 sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="agent-config-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-3 sm:p-4"
+    >
       <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between border-b border-stone-200 pb-4">
           <div>
-            <h2 className="text-lg font-bold text-stone-900">
+            <h2 id="agent-config-title" className="text-lg font-bold text-stone-900">
               Agent Engine &amp; AI Mode
             </h2>
             <p className="mt-0.5 text-sm text-stone-600">
@@ -37,10 +58,11 @@ export function AgentConfigModal({ open, config, onClose, onChange }: AgentConfi
           </div>
           <button
             type="button"
+            aria-label="Close modal"
             onClick={onClose}
             className="rounded-lg border border-stone-200 bg-stone-50 p-2 text-stone-600 hover:bg-stone-100 hover:text-stone-900"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -68,7 +90,8 @@ export function AgentConfigModal({ open, config, onClose, onChange }: AgentConfi
                 Demo Mode (Offline Backup)
               </div>
               <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                Deterministic sample engine for zero-internet demos and high-reliability fallback. Clearly labeled as sample output.
+                Deterministic sample engine for zero-internet demos and high-reliability
+                fallback. Clearly labeled as sample output.
               </p>
             </button>
 
@@ -90,7 +113,8 @@ export function AgentConfigModal({ open, config, onClose, onChange }: AgentConfi
                 Server Live AI (/api/agent)
               </div>
               <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                Calls the server endpoint using <code className="font-mono">GEMINI_API_KEY</code> or{' '}
+                Calls the server endpoint using{' '}
+                <code className="font-mono">GEMINI_API_KEY</code> or{' '}
                 <code className="font-mono">OPENAI_API_KEY</code> stored on the server.
               </p>
             </button>
@@ -111,7 +135,8 @@ export function AgentConfigModal({ open, config, onClose, onChange }: AgentConfi
                   Simulate 3-round rework cap (on Budget step)
                 </span>
                 <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                  Demonstrates Devil&apos;s Advocate failing 3 rounds and flagging the step as &quot;needs human attention&quot;.
+                  Demonstrates Devil&apos;s Advocate failing 3 rounds and flagging the
+                  step as &quot;needs human attention&quot;.
                 </p>
               </div>
             </label>
@@ -120,7 +145,8 @@ export function AgentConfigModal({ open, config, onClose, onChange }: AgentConfi
               <div className="flex items-center gap-2 text-xs font-medium text-stone-700">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-orange-600" />
                 <span>
-                  API keys stay strictly on the server via environment variables—never in browser code.
+                  API keys stay strictly on the server via environment variables—never
+                  in browser code.
                 </span>
               </div>
 
@@ -195,3 +221,4 @@ export function AgentConfigModal({ open, config, onClose, onChange }: AgentConfi
     </div>
   );
 }
+export default AgentConfigModal;

@@ -1,8 +1,4 @@
-import {
-  backupDevilsAdvocate,
-  backupMastermind,
-  backupWorkhorse,
-} from './backupEngine';
+import { buildCacheKey, TtlCache } from '../lib/cache';
 import { computeHealthScore } from '../lib/plan-math';
 import {
   BudgetOutputSchema,
@@ -13,6 +9,11 @@ import {
   ScheduleOutputSchema,
   validateEventInput,
 } from '../lib/validators';
+import {
+  backupDevilsAdvocate,
+  backupMastermind,
+  backupWorkhorse,
+} from './backupEngine';
 import {
   AGENT_PROMPTS,
   getWorkhorseSchemaForStep,
@@ -40,6 +41,19 @@ import type {
   StepProgress,
 } from './types';
 
+const DEMO_PAUSE_MS = 320;
+const FALLBACK_PAUSE_MS = 200;
+const MASTERMIND_MAX_TOKENS = 600;
+const WORKHORSE_MAX_TOKENS = 1200;
+const DEVIL_MAX_TOKENS = 600;
+
+const workflowCache = new TtlCache<EngineRunResult>();
+
+/** Clears the in-memory workflow cache. */
+export function clearWorkflowCache(): void {
+  workflowCache.clear();
+}
+
 export interface OrchestratorHooks {
   onEvent: (event: EngineEvent) => void;
   onStepsProgress: (steps: StepProgress[]) => void;
@@ -53,6 +67,25 @@ function nowTime(): string {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+  });
+}
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+async function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
 
@@ -73,25 +106,6 @@ function summarizeDraftForDebate(
   }
   const items = output as ChecklistItem[];
   return `${items.length} tasks with owners and due dates`;
-}
-
-function makeId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-async function pause(ms: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
 }
 
 function normalizeMastermind(
@@ -124,7 +138,7 @@ async function runMastermind(
   signal?: AbortSignal
 ): Promise<{ output: MastermindOutput; usedFallback: boolean }> {
   if (config.mode === 'demo_backup') {
-    await pause(550, signal);
+    await pause(DEMO_PAUSE_MS, signal);
     return { output: backupMastermind(input), usedFallback: false };
   }
 
@@ -135,16 +149,21 @@ async function runMastermind(
       JSON.stringify({ input }),
       MastermindOutputSchema,
       {
+        maxOutputTokens: MASTERMIND_MAX_TOKENS,
         signal,
         onProviderFallback: (from, to, reason) =>
-          onFallback(`Primary provider (${from}) failed (${reason}) — switching to ${to} backup...`),
+          onFallback(
+            `Primary provider (${from}) failed (${reason}) — switching to ${to} backup...`
+          ),
       }
     );
     return { output: normalizeMastermind(res, input), usedFallback: false };
   } catch (err) {
     if (err instanceof AllProvidersFailedError) {
-      onFallback('All live AI providers failed — using Offline Sample Backup for Mastermind.');
-      await pause(300, signal);
+      onFallback(
+        'All live AI providers failed — using Offline Sample Backup for Mastermind.'
+      );
+      await pause(FALLBACK_PAUSE_MS, signal);
       return { output: backupMastermind(input), usedFallback: true };
     }
     throw err;
@@ -165,19 +184,28 @@ async function runWorkhorse(
   usedFallback: boolean;
 }> {
   if (config.mode === 'demo_backup') {
-    await pause(round === 1 ? 650 : 550, signal);
+    await pause(DEMO_PAUSE_MS, signal);
     return {
       items: backupWorkhorse(step, input, approved, issues, round),
       usedFallback: false,
     };
   }
 
-  const payload = {
+  const payload = JSON.stringify({
     step,
     input,
     earlierApprovedOutputs: approved,
     issuesToFix: issues,
     requiredOutputSchema: getWorkhorseSchemaForStep(step.id),
+  });
+
+  const opts = {
+    maxOutputTokens: WORKHORSE_MAX_TOKENS,
+    signal,
+    onProviderFallback: (from: string, to: string, reason: string) =>
+      onFallback(
+        `Primary provider (${from}) failed (${reason}) — switching to ${to} backup...`
+      ),
   };
 
   try {
@@ -185,13 +213,9 @@ async function runWorkhorse(
       const res = await callAgentJson(
         config,
         AGENT_PROMPTS.workhorse.systemPrompt,
-        JSON.stringify(payload),
+        payload,
         ScheduleOutputSchema,
-        {
-          signal,
-          onProviderFallback: (from, to, reason) =>
-            onFallback(`Primary provider (${from}) failed (${reason}) — switching to ${to} backup...`),
-        }
+        opts
       );
       return { items: res.items, usedFallback: false };
     }
@@ -199,32 +223,26 @@ async function runWorkhorse(
       const res = await callAgentJson(
         config,
         AGENT_PROMPTS.workhorse.systemPrompt,
-        JSON.stringify(payload),
+        payload,
         BudgetOutputSchema,
-        {
-          signal,
-          onProviderFallback: (from, to, reason) =>
-            onFallback(`Primary provider (${from}) failed (${reason}) — switching to ${to} backup...`),
-        }
+        opts
       );
       return { items: res.items, usedFallback: false };
     }
     const res = await callAgentJson(
       config,
       AGENT_PROMPTS.workhorse.systemPrompt,
-      JSON.stringify(payload),
+      payload,
       ChecklistOutputSchema,
-      {
-        signal,
-        onProviderFallback: (from, to, reason) =>
-          onFallback(`Primary provider (${from}) failed (${reason}) — switching to ${to} backup...`),
-      }
+      opts
     );
     return { items: res.items, usedFallback: false };
   } catch (err) {
     if (err instanceof AllProvidersFailedError) {
-      onFallback(`All live AI providers failed — using Offline Sample Backup for ${STEP_TITLES[step.id]}.`);
-      await pause(300, signal);
+      onFallback(
+        `All live AI providers failed — using Offline Sample Backup for ${STEP_TITLES[step.id]}.`
+      );
+      await pause(FALLBACK_PAUSE_MS, signal);
       return {
         items: backupWorkhorse(step, input, approved, issues, round),
         usedFallback: true,
@@ -245,7 +263,7 @@ async function runDevilsAdvocate(
   signal?: AbortSignal
 ): Promise<{ result: DevilsAdvocateOutput; usedFallback: boolean }> {
   if (config.mode === 'demo_backup') {
-    await pause(550, signal);
+    await pause(DEMO_PAUSE_MS, signal);
     return {
       result: backupDevilsAdvocate(
         step.id,
@@ -270,16 +288,21 @@ async function runDevilsAdvocate(
       }),
       DevilsAdvocateOutputSchema,
       {
+        maxOutputTokens: DEVIL_MAX_TOKENS,
         signal,
         onProviderFallback: (from, to, reason) =>
-          onFallback(`Primary provider (${from}) failed (${reason}) — switching to ${to} backup...`),
+          onFallback(
+            `Primary provider (${from}) failed (${reason}) — switching to ${to} backup...`
+          ),
       }
     );
     return { result: res, usedFallback: false };
   } catch (err) {
     if (err instanceof AllProvidersFailedError) {
-      onFallback(`All live AI providers failed — using Offline Sample Backup for Devil's Advocate.`);
-      await pause(300, signal);
+      onFallback(
+        `All live AI providers failed — using Offline Sample Backup for Devil's Advocate.`
+      );
+      await pause(FALLBACK_PAUSE_MS, signal);
       return {
         result: backupDevilsAdvocate(
           step.id,
@@ -348,8 +371,9 @@ async function reviewStepOutput(
   );
 
   const allIssues = [...codeIssues, ...devilResult.issues];
-  const blocking = hasBlockingIssues(allIssues);
-  const passed = !blocking && (devilResult.verdict === 'pass' || devilResult.issues.length === 0);
+  const passed =
+    !hasBlockingIssues(allIssues) &&
+    (devilResult.verdict === 'pass' || devilResult.issues.length === 0);
 
   return {
     codeIssues,
@@ -360,7 +384,7 @@ async function reviewStepOutput(
   };
 }
 
-function logReviewIssues(
+function appendLoggedIssues(
   mistakes: MistakeLogEntry[],
   step: MastermindStep,
   round: number,
@@ -397,6 +421,189 @@ function logReviewIssues(
   return next;
 }
 
+function assignStepOutput(
+  approved: ApprovedOutputs,
+  stepId: PlanStepId,
+  items: ScheduleItem[] | BudgetItem[] | ChecklistItem[]
+): void {
+  if (stepId === 'schedule') approved.schedule = items as ScheduleItem[];
+  if (stepId === 'budget') approved.budget = items as BudgetItem[];
+  if (stepId === 'checklist') approved.checklist = items as ChecklistItem[];
+}
+
+async function runStepReworkLoop(ctx: {
+  step: MastermindStep;
+  input: EventInput;
+  config: EngineConfig;
+  approved: ApprovedOutputs;
+  initialIssues: ReviewIssue[];
+  mistakes: MistakeLogEntry[];
+  updateProgress: (stepId: PlanStepId, patch: Partial<StepProgress>) => void;
+  emitHealth: (reason: string) => HealthScoreState;
+  emit: (event: EngineEvent) => void;
+  onFallback: (msg: string) => void;
+  onMistakesChange: (mistakes: MistakeLogEntry[]) => void;
+  onApprovedPartial: (approved: ApprovedOutputs) => void;
+  signal?: AbortSignal;
+}): Promise<{
+  mistakes: MistakeLogEntry[];
+  approvedStep: boolean;
+  usedFallback: boolean;
+  health: HealthScoreState;
+}> {
+  let issues = [...ctx.initialIssues];
+  let mistakes = [...ctx.mistakes];
+  let usedFallback = false;
+  let stepApproved = false;
+  let health = ctx.emitHealth(`Starting ${STEP_TITLES[ctx.step.id]}`);
+
+  for (let round = 1; round <= MAX_REWORK_ROUNDS; round++) {
+    if (ctx.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+
+    const isRework = round > 1 || ctx.initialIssues.length > 0;
+    ctx.updateProgress(ctx.step.id, {
+      round,
+      status: isRework ? 'rework' : 'working',
+    });
+
+    ctx.emit({
+      agent: 'workhorse',
+      step: ctx.step.id,
+      round,
+      status: isRework ? 'rework' : 'working',
+      message:
+        issues.length === 0
+          ? `Drafting ${STEP_TITLES[ctx.step.id]} now (Round ${round}/${MAX_REWORK_ROUNDS})...`
+          : `Got it — fixing ${issues.length} issue(s) on ${STEP_TITLES[ctx.step.id]}: ${issues.map((i) => i.fix).join(' ')}`,
+      time: nowTime(),
+    });
+
+    const workRes = await runWorkhorse(
+      ctx.step,
+      ctx.input,
+      ctx.approved,
+      issues,
+      round,
+      ctx.config,
+      ctx.onFallback,
+      ctx.signal
+    );
+    if (workRes.usedFallback) usedFallback = true;
+
+    assignStepOutput(ctx.approved, ctx.step.id, workRes.items);
+    ctx.onApprovedPartial({ ...ctx.approved });
+
+    ctx.emit({
+      agent: 'workhorse',
+      step: ctx.step.id,
+      round,
+      status: 'working',
+      message: `Submitted ${STEP_TITLES[ctx.step.id]} v${round}: ${summarizeDraftForDebate(ctx.step.id, workRes.items)}. Ready for review.`,
+      time: nowTime(),
+    });
+
+    const review = await reviewStepOutput(
+      ctx.step,
+      ctx.input,
+      workRes.items,
+      ctx.approved,
+      round,
+      ctx.config,
+      ctx.emit,
+      ctx.onFallback,
+      ctx.signal
+    );
+    if (review.usedFallback) usedFallback = true;
+
+    mistakes = appendLoggedIssues(
+      mistakes,
+      ctx.step,
+      round,
+      review.codeIssues,
+      review.devilIssues
+    );
+    ctx.onMistakesChange(mistakes);
+
+    if (review.passed) {
+      const hadEarlierOpen = mistakes.some(
+        (m) => m.stepId === ctx.step.id && m.status === 'open'
+      );
+      mistakes = mistakes.map((m) =>
+        m.stepId === ctx.step.id && m.status === 'open' ? { ...m, status: 'fixed' } : m
+      );
+      ctx.onMistakesChange(mistakes);
+
+      ctx.updateProgress(ctx.step.id, {
+        status: 'passed',
+        needsHumanAttention: false,
+      });
+      health = ctx.emitHealth(
+        hadEarlierOpen
+          ? `Fixes verified on ${STEP_TITLES[ctx.step.id]}`
+          : `${STEP_TITLES[ctx.step.id]} passed first-pass audit`
+      );
+
+      ctx.emit({
+        agent: 'devils_advocate',
+        step: ctx.step.id,
+        round,
+        status: 'passed',
+        message: hadEarlierOpen
+          ? `Verified — all fixes look solid on ${STEP_TITLES[ctx.step.id]}! Plan Health Score is now ${health.score}/100.`
+          : `${STEP_TITLES[ctx.step.id]} passed all code checks and risk review with no blocking issues.`,
+        time: nowTime(),
+      });
+      stepApproved = true;
+      break;
+    }
+
+    health = ctx.emitHealth(
+      `Found ${review.allIssues.length} issue(s) in ${STEP_TITLES[ctx.step.id]}`
+    );
+    issues = review.allIssues;
+
+    if (round < MAX_REWORK_ROUNDS) {
+      ctx.emit({
+        agent: 'devils_advocate',
+        step: ctx.step.id,
+        round,
+        status: 'rework',
+        message: `Hold on — I found ${review.allIssues.length} problem(s) in ${STEP_TITLES[ctx.step.id]}: ${review.allIssues.map((i, idx) => `(${idx + 1}) ${i.problem}`).join(' ')} Send it back for rework.`,
+        time: nowTime(),
+      });
+    }
+  }
+
+  if (!stepApproved) {
+    mistakes = mistakes.map((m) =>
+      m.stepId === ctx.step.id && m.status === 'open'
+        ? { ...m, status: 'needs_human_attention' }
+        : m
+    );
+    ctx.onMistakesChange(mistakes);
+    ctx.updateProgress(ctx.step.id, {
+      status: 'flagged',
+      needsHumanAttention: true,
+    });
+    health = ctx.emitHealth(`${STEP_TITLES[ctx.step.id]} flagged for human attention`);
+
+    ctx.emit({
+      agent: 'devils_advocate',
+      step: ctx.step.id,
+      round: MAX_REWORK_ROUNDS,
+      status: 'flagged',
+      message: `${STEP_TITLES[ctx.step.id]} reached max ${MAX_REWORK_ROUNDS} rework rounds and is flagged: needs human attention.`,
+      time: nowTime(),
+    });
+  }
+
+  return { mistakes, approvedStep: stepApproved, usedFallback, health };
+}
+
+/**
+ * Runs the full Mastermind -> Workhorse -> Code Checks -> Devil's Advocate
+ * workflow (with TTL caching and max 3 rework rounds per step).
+ */
 export async function runEngineWorkflow(
   input: EventInput,
   config: EngineConfig,
@@ -405,14 +612,42 @@ export async function runEngineWorkflow(
 ): Promise<EngineRunResult> {
   validateEventInput(input);
 
+  const cacheKey = buildCacheKey({ input, config });
+  const cached = workflowCache.get(cacheKey);
+  if (cached) {
+    const cachedProgress: StepProgress[] = cached.plan.steps.map((s) => ({
+      id: s.id,
+      title: STEP_TITLES[s.id],
+      instruction: s.instruction,
+      rules: s.rules,
+      round: 1,
+      maxRounds: MAX_REWORK_ROUNDS,
+      status: cached.flaggedSteps.includes(s.id) ? 'flagged' : 'passed',
+      needsHumanAttention: cached.flaggedSteps.includes(s.id),
+    }));
+    hooks.onStepsProgress(cachedProgress);
+    hooks.onApprovedPartial(cached.approved);
+    hooks.onMistakesChange(cached.mistakes);
+    hooks.onHealthChange?.(cached.health);
+    hooks.onEvent({
+      agent: 'system',
+      step: '',
+      round: 0,
+      status: 'waiting',
+      message: `Loaded verified plan from in-memory cache (Health Score: ${cached.health.score}/100).`,
+      time: nowTime(),
+    });
+    return cached;
+  }
+
   const approved: ApprovedOutputs = {};
   const flaggedSteps: PlanStepId[] = [];
   let mistakes: MistakeLogEntry[] = [];
   let lastScore = 0;
   let usedBackupFallback = config.mode === 'demo_backup';
 
-  const emit = (event: EngineEvent) => hooks.onEvent(event);
-  const onFallback = (msg: string) =>
+  const emit = (event: EngineEvent): void => hooks.onEvent(event);
+  const onFallback = (msg: string): void =>
     emit({
       agent: 'system',
       step: '',
@@ -421,24 +656,7 @@ export async function runEngineWorkflow(
       message: msg,
       time: nowTime(),
     });
-  const emitHealth = (
-    progressSnapshot: StepProgress[],
-    mistakesSnapshot: MistakeLogEntry[],
-    hasPlan: boolean,
-    reason: string
-  ): HealthScoreState => {
-    const nextScore = computeHealthScore(progressSnapshot, mistakesSnapshot, hasPlan);
-    const health: HealthScoreState = {
-      score: nextScore,
-      delta: nextScore - lastScore,
-      reason,
-    };
-    lastScore = nextScore;
-    hooks.onHealthChange?.(health);
-    return health;
-  };
 
-  // 1. Mastermind breaks request into schedule, budget, checklist
   emit({
     agent: 'mastermind',
     step: '',
@@ -463,9 +681,22 @@ export async function runEngineWorkflow(
     needsHumanAttention: false,
   }));
   hooks.onStepsProgress(progress);
-  let latestHealth = emitHealth(progress, mistakes, true, 'Mastermind decomposed event brief');
 
-  const updateProgress = (stepId: PlanStepId, patch: Partial<StepProgress>) => {
+  const emitHealth = (reason: string): HealthScoreState => {
+    const nextScore = computeHealthScore(progress, mistakes, true);
+    const health: HealthScoreState = {
+      score: nextScore,
+      delta: nextScore - lastScore,
+      reason,
+    };
+    lastScore = nextScore;
+    hooks.onHealthChange?.(health);
+    return health;
+  };
+
+  let latestHealth = emitHealth('Mastermind decomposed event brief');
+
+  const updateProgress = (stepId: PlanStepId, patch: Partial<StepProgress>): void => {
     progress = progress.map((p) => (p.id === stepId ? { ...p, ...patch } : p));
     hooks.onStepsProgress(progress);
   };
@@ -479,163 +710,40 @@ export async function runEngineWorkflow(
     time: nowTime(),
   });
 
-  // 2. Execute each step in order: schedule -> budget -> checklist
   for (const step of plan.steps) {
-    let issues: ReviewIssue[] = [];
-    let latestOutput: ScheduleItem[] | BudgetItem[] | ChecklistItem[] = [];
-    let stepApproved = false;
+    const stepOutcome = await runStepReworkLoop({
+      step,
+      input,
+      config,
+      approved,
+      initialIssues: [],
+      mistakes,
+      updateProgress,
+      emitHealth: (reason) => {
+        const nextScore = computeHealthScore(progress, mistakes, true);
+        const h: HealthScoreState = {
+          score: nextScore,
+          delta: nextScore - lastScore,
+          reason,
+        };
+        lastScore = nextScore;
+        hooks.onHealthChange?.(h);
+        return h;
+      },
+      emit,
+      onFallback,
+      onMistakesChange: (next) => {
+        mistakes = next;
+        hooks.onMistakesChange(next);
+      },
+      onApprovedPartial: hooks.onApprovedPartial,
+      signal,
+    });
 
-    for (let round = 1; round <= MAX_REWORK_ROUNDS; round++) {
-      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-
-      updateProgress(step.id, {
-        round,
-        status: round === 1 ? 'working' : 'rework',
-      });
-
-      emit({
-        agent: 'workhorse',
-        step: step.id,
-        round,
-        status: round === 1 ? 'working' : 'rework',
-        message:
-          round === 1
-            ? `Drafting ${STEP_TITLES[step.id]} now (Round ${round}/${MAX_REWORK_ROUNDS})...`
-            : `Got it — fixing ${issues.length} issue(s) on ${STEP_TITLES[step.id]}: ${issues.map((i) => i.fix).join(' ')}`,
-        time: nowTime(),
-      });
-
-      const workRes = await runWorkhorse(
-        step,
-        input,
-        approved,
-        issues,
-        round,
-        config,
-        onFallback,
-        signal
-      );
-      latestOutput = workRes.items;
-      if (workRes.usedFallback) usedBackupFallback = true;
-
-      // Keep UI preview updated
-      if (step.id === 'schedule') approved.schedule = latestOutput as ScheduleItem[];
-      if (step.id === 'budget') approved.budget = latestOutput as BudgetItem[];
-      if (step.id === 'checklist') approved.checklist = latestOutput as ChecklistItem[];
-      hooks.onApprovedPartial({ ...approved });
-
-      emit({
-        agent: 'workhorse',
-        step: step.id,
-        round,
-        status: 'working',
-        message: `Submitted ${STEP_TITLES[step.id]} v${round}: ${summarizeDraftForDebate(step.id, latestOutput)}. Ready for review.`,
-        time: nowTime(),
-      });
-
-      const review = await reviewStepOutput(
-        step,
-        input,
-        latestOutput,
-        approved,
-        round,
-        config,
-        emit,
-        onFallback,
-        signal
-      );
-      if (review.usedFallback) usedBackupFallback = true;
-
-      mistakes = logReviewIssues(
-        mistakes,
-        step,
-        round,
-        review.codeIssues,
-        review.devilIssues
-      );
-      hooks.onMistakesChange(mistakes);
-
-      if (review.passed) {
-        const hadEarlierOpen = mistakes.some(
-          (m) => m.stepId === step.id && m.status === 'open'
-        );
-        mistakes = mistakes.map((m) =>
-          m.stepId === step.id && m.status === 'open'
-            ? { ...m, status: 'fixed' }
-            : m
-        );
-        hooks.onMistakesChange(mistakes);
-
-        updateProgress(step.id, { status: 'passed', needsHumanAttention: false });
-        latestHealth = emitHealth(
-          progress,
-          mistakes,
-          true,
-          hadEarlierOpen
-            ? `Fixes verified on ${STEP_TITLES[step.id]}`
-            : `${STEP_TITLES[step.id]} passed first-pass audit`
-        );
-
-        emit({
-          agent: 'devils_advocate',
-          step: step.id,
-          round,
-          status: 'passed',
-          message: hadEarlierOpen
-            ? `Verified — all fixes look solid on ${STEP_TITLES[step.id]}! Plan Health Score is now ${latestHealth.score}/100.`
-            : `${STEP_TITLES[step.id]} passed all code checks and risk review with no blocking issues.`,
-          time: nowTime(),
-        });
-        stepApproved = true;
-        break;
-      }
-
-      latestHealth = emitHealth(
-        progress,
-        mistakes,
-        true,
-        `Found ${review.allIssues.length} issue(s) in ${STEP_TITLES[step.id]}`
-      );
-      issues = review.allIssues;
-
-      if (round < MAX_REWORK_ROUNDS) {
-        emit({
-          agent: 'devils_advocate',
-          step: step.id,
-          round,
-          status: 'rework',
-          message: `Hold on — I found ${review.allIssues.length} problem(s) in ${STEP_TITLES[step.id]}: ${review.allIssues.map((i, idx) => `(${idx + 1}) ${i.problem}`).join(' ')} Send it back for rework.`,
-          time: nowTime(),
-        });
-      }
-    }
-
-    if (!stepApproved) {
-      flaggedSteps.push(step.id);
-      mistakes = mistakes.map((m) =>
-        m.stepId === step.id && m.status === 'open'
-          ? { ...m, status: 'needs_human_attention' }
-          : m
-      );
-      hooks.onMistakesChange(mistakes);
-
-      updateProgress(step.id, { status: 'flagged', needsHumanAttention: true });
-      latestHealth = emitHealth(
-        progress,
-        mistakes,
-        true,
-        `${STEP_TITLES[step.id]} flagged for human attention`
-      );
-
-      emit({
-        agent: 'devils_advocate',
-        step: step.id,
-        round: MAX_REWORK_ROUNDS,
-        status: 'flagged',
-        message: `${STEP_TITLES[step.id]} reached max 3 rework rounds and is flagged: needs human attention.`,
-        time: nowTime(),
-      });
-    }
+    mistakes = stepOutcome.mistakes;
+    latestHealth = stepOutcome.health;
+    if (stepOutcome.usedFallback) usedBackupFallback = true;
+    if (!stepOutcome.approvedStep) flaggedSteps.push(step.id);
   }
 
   emit({
@@ -647,7 +755,7 @@ export async function runEngineWorkflow(
     time: nowTime(),
   });
 
-  return {
+  const finalResult: EngineRunResult = {
     plan,
     approved: {
       schedule: approved.schedule ?? [],
@@ -659,8 +767,15 @@ export async function runEngineWorkflow(
     health: latestHealth,
     usedBackupFallback,
   };
+
+  workflowCache.set(cacheKey, finalResult);
+  return finalResult;
 }
 
+/**
+ * Reruns only the chosen step with a human revision comment as an issue,
+ * then re-checks all later steps concurrently via Promise.all.
+ */
 export async function runRevisionWorkflow(
   params: {
     input: EventInput;
@@ -677,9 +792,9 @@ export async function runRevisionWorkflow(
 ): Promise<EngineRunResult> {
   validateEventInput(params.input);
 
-  const emit = (event: EngineEvent) => hooks.onEvent(event);
+  const emit = (event: EngineEvent): void => hooks.onEvent(event);
   let usedBackupFallback = params.config.mode === 'demo_backup';
-  const onFallback = (msg: string) =>
+  const onFallback = (msg: string): void =>
     emit({
       agent: 'system',
       step: '',
@@ -688,36 +803,7 @@ export async function runRevisionWorkflow(
       message: msg,
       time: nowTime(),
     });
-  let lastScore = computeHealthScore(
-    STEP_ORDER.map((id) => ({
-      id,
-      title: STEP_TITLES[id],
-      instruction: '',
-      rules: [],
-      round: 1,
-      maxRounds: MAX_REWORK_ROUNDS,
-      status: params.currentFlagged.includes(id) ? 'flagged' : 'passed',
-      needsHumanAttention: params.currentFlagged.includes(id),
-    })),
-    params.currentMistakes,
-    true
-  );
 
-  const emitHealth = (
-    progressSnapshot: StepProgress[],
-    mistakesSnapshot: MistakeLogEntry[],
-    reason: string
-  ): HealthScoreState => {
-    const nextScore = computeHealthScore(progressSnapshot, mistakesSnapshot, true);
-    const health: HealthScoreState = {
-      score: nextScore,
-      delta: nextScore - lastScore,
-      reason,
-    };
-    lastScore = nextScore;
-    hooks.onHealthChange?.(health);
-    return health;
-  };
   const approved: Required<ApprovedOutputs> = {
     schedule: [...params.currentApproved.schedule],
     budget: [...params.currentApproved.budget],
@@ -726,14 +812,15 @@ export async function runRevisionWorkflow(
 
   let mistakes = [...params.currentMistakes];
   const flaggedSet = new Set<PlanStepId>(params.currentFlagged);
+  flaggedSet.delete(params.stepId);
 
   const targetIndex = STEP_ORDER.indexOf(params.stepId);
+  const fallbackSteps = backupMastermind(params.input).steps;
   const targetStep =
-    params.plan.steps.find((s) => s.id === params.stepId) ??
-    backupMastermind(params.input).steps[targetIndex];
+    params.plan.steps.find((s) => s.id === params.stepId) ?? fallbackSteps[targetIndex];
 
   let progress: StepProgress[] = STEP_ORDER.map((id, idx) => {
-    const step = params.plan.steps.find((s) => s.id === id) ?? backupMastermind(params.input).steps[idx];
+    const step = params.plan.steps.find((s) => s.id === id) ?? fallbackSteps[idx];
     return {
       id,
       title: STEP_TITLES[id],
@@ -747,173 +834,113 @@ export async function runRevisionWorkflow(
   });
   hooks.onStepsProgress(progress);
 
-  const updateProgress = (stepId: PlanStepId, patch: Partial<StepProgress>) => {
+  let lastScore = computeHealthScore(progress, mistakes, true);
+  const emitHealth = (reason: string): HealthScoreState => {
+    const nextScore = computeHealthScore(progress, mistakes, true);
+    const h: HealthScoreState = {
+      score: nextScore,
+      delta: nextScore - lastScore,
+      reason,
+    };
+    lastScore = nextScore;
+    hooks.onHealthChange?.(h);
+    return h;
+  };
+
+  const updateProgress = (stepId: PlanStepId, patch: Partial<StepProgress>): void => {
     progress = progress.map((p) => (p.id === stepId ? { ...p, ...patch } : p));
     hooks.onStepsProgress(progress);
   };
-
-  // Clear open flags on chosen step before rerunning
-  flaggedSet.delete(params.stepId);
-
-  // Rerun ONLY the chosen step with the human comment as an issue
-  let issues: ReviewIssue[] = [
-    {
-      severity: 'major',
-      problem: `Human revision request: ${params.comment}`,
-      fix: params.comment,
-    },
-  ];
-  let stepApproved = false;
 
   const priorApprovedForStep: ApprovedOutputs = {};
   if (targetIndex > 0) priorApprovedForStep.schedule = approved.schedule;
   if (targetIndex > 1) priorApprovedForStep.budget = approved.budget;
 
-  for (let round = 1; round <= MAX_REWORK_ROUNDS; round++) {
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const stepOutcome = await runStepReworkLoop({
+    step: targetStep,
+    input: params.input,
+    config: params.config,
+    approved: priorApprovedForStep,
+    initialIssues: [
+      {
+        severity: 'major',
+        problem: `Human revision request: ${params.comment}`,
+        fix: params.comment,
+      },
+    ],
+    mistakes,
+    updateProgress,
+    emitHealth,
+    emit,
+    onFallback,
+    onMistakesChange: (next) => {
+      mistakes = next;
+      hooks.onMistakesChange(next);
+    },
+    onApprovedPartial: (partial) => {
+      if (partial.schedule) approved.schedule = partial.schedule;
+      if (partial.budget) approved.budget = partial.budget;
+      if (partial.checklist) approved.checklist = partial.checklist;
+      hooks.onApprovedPartial({ ...approved });
+    },
+    signal,
+  });
 
-    updateProgress(params.stepId, { round, status: 'rework' });
+  if (priorApprovedForStep.schedule && params.stepId === 'schedule') {
+    approved.schedule = priorApprovedForStep.schedule;
+  }
+  if (priorApprovedForStep.budget && params.stepId === 'budget') {
+    approved.budget = priorApprovedForStep.budget;
+  }
+  if (priorApprovedForStep.checklist && params.stepId === 'checklist') {
+    approved.checklist = priorApprovedForStep.checklist;
+  }
 
-    emit({
-      agent: 'workhorse',
-      step: params.stepId,
-      round,
-      status: 'rework',
-      message: `Re-running ${STEP_TITLES[params.stepId]} for revision (Round ${round}/${MAX_REWORK_ROUNDS})...`,
-      time: nowTime(),
-    });
+  mistakes = stepOutcome.mistakes;
+  if (stepOutcome.usedFallback) usedBackupFallback = true;
+  if (!stepOutcome.approvedStep) flaggedSet.add(params.stepId);
 
-    const revisedRes = await runWorkhorse(
-      targetStep,
-      params.input,
-      priorApprovedForStep,
-      issues,
-      round,
-      params.config,
-      onFallback,
-      signal
-    );
-    const revised = revisedRes.items;
-    if (revisedRes.usedFallback) usedBackupFallback = true;
+  // Re-check all later steps in parallel via Promise.all
+  const laterIndices = STEP_ORDER.map((_, idx) => idx).filter(
+    (idx) => idx > targetIndex
+  );
 
-    if (params.stepId === 'schedule') approved.schedule = revised as ScheduleItem[];
-    if (params.stepId === 'budget') approved.budget = revised as BudgetItem[];
-    if (params.stepId === 'checklist') approved.checklist = revised as ChecklistItem[];
-    hooks.onApprovedPartial({ ...approved });
+  const laterReviews = await Promise.all(
+    laterIndices.map(async (idx) => {
+      const laterId = STEP_ORDER[idx];
+      const laterStep =
+        params.plan.steps.find((s) => s.id === laterId) ?? fallbackSteps[idx];
+      const laterContext: ApprovedOutputs = {};
+      if (idx > 0) laterContext.schedule = approved.schedule;
+      if (idx > 1) laterContext.budget = approved.budget;
 
-    const review = await reviewStepOutput(
-      targetStep,
-      params.input,
-      revised,
-      priorApprovedForStep,
-      round,
-      params.config,
-      emit,
-      onFallback,
-      signal
-    );
+      updateProgress(laterId, { round: 1, status: 'working' });
+      const review = await reviewStepOutput(
+        laterStep,
+        params.input,
+        approved[laterId],
+        laterContext,
+        1,
+        params.config,
+        emit,
+        onFallback,
+        signal
+      );
+      return { laterId, laterStep, review };
+    })
+  );
+
+  for (const { laterId, laterStep, review } of laterReviews) {
     if (review.usedFallback) usedBackupFallback = true;
-
-    mistakes = logReviewIssues(
+    mistakes = appendLoggedIssues(
       mistakes,
-      targetStep,
-      round,
+      laterStep,
+      1,
       review.codeIssues,
       review.devilIssues
     );
-    hooks.onMistakesChange(mistakes);
 
     if (review.passed) {
-      mistakes = mistakes.map((m) =>
-        m.stepId === params.stepId && m.status === 'open'
-          ? { ...m, status: 'fixed' }
-          : m
-      );
-      hooks.onMistakesChange(mistakes);
-
-      updateProgress(params.stepId, { status: 'passed', needsHumanAttention: false });
-
-      emit({
-        agent: 'devils_advocate',
-        step: params.stepId,
-        round,
-        status: 'passed',
-        message: `Revised ${STEP_TITLES[params.stepId]} passed code checks and Devil's Advocate.`,
-        time: nowTime(),
-      });
-      stepApproved = true;
-      break;
-    }
-
-    issues = review.allIssues;
-    if (round < MAX_REWORK_ROUNDS) {
-      emit({
-        agent: 'devils_advocate',
-        step: params.stepId,
-        round,
-        status: 'rework',
-        message: `Revision round ${round} found ${review.allIssues.length} issue(s): ${review.allIssues.map((i) => i.problem).join(' | ')}`,
-        time: nowTime(),
-      });
-    }
-  }
-
-  if (!stepApproved) {
-    flaggedSet.add(params.stepId);
-    mistakes = mistakes.map((m) =>
-      m.stepId === params.stepId && m.status === 'open'
-        ? { ...m, status: 'needs_human_attention' }
-        : m
-    );
-    hooks.onMistakesChange(mistakes);
-    updateProgress(params.stepId, { status: 'flagged', needsHumanAttention: true });
-
-    emit({
-      agent: 'devils_advocate',
-      step: params.stepId,
-      round: MAX_REWORK_ROUNDS,
-      status: 'flagged',
-      message: `Revised ${STEP_TITLES[params.stepId]} hit max 3 rounds: needs human attention.`,
-      time: nowTime(),
-    });
-  }
-
-  // Rerun checks (codeChecks + Devil's Advocate) on later steps without re-running Workhorse
-  for (let idx = targetIndex + 1; idx < STEP_ORDER.length; idx++) {
-    const laterId = STEP_ORDER[idx];
-    const laterStep =
-      params.plan.steps.find((s) => s.id === laterId) ??
-      backupMastermind(params.input).steps[idx];
-
-    const laterApprovedContext: ApprovedOutputs = {};
-    if (idx > 0) laterApprovedContext.schedule = approved.schedule;
-    if (idx > 1) laterApprovedContext.budget = approved.budget;
-
-    const laterOutput = approved[laterId];
-    updateProgress(laterId, { round: 1, status: 'working' });
-
-    const laterReview = await reviewStepOutput(
-      laterStep,
-      params.input,
-      laterOutput,
-      laterApprovedContext,
-      1,
-      params.config,
-      emit,
-      onFallback,
-      signal
-    );
-    if (laterReview.usedFallback) usedBackupFallback = true;
-
-    mistakes = logReviewIssues(
-      mistakes,
-      laterStep,
-      1,
-      laterReview.codeIssues,
-      laterReview.devilIssues
-    );
-
-    if (laterReview.passed) {
       flaggedSet.delete(laterId);
       mistakes = mistakes.map((m) =>
         m.stepId === laterId && m.status === 'open' ? { ...m, status: 'fixed' } : m
@@ -944,15 +971,10 @@ export async function runRevisionWorkflow(
         time: nowTime(),
       });
     }
-
-    hooks.onMistakesChange(mistakes);
   }
+  hooks.onMistakesChange(mistakes);
 
-  const finalHealth = emitHealth(
-    progress,
-    mistakes,
-    `Revision finished for ${STEP_TITLES[params.stepId]}`
-  );
+  const finalHealth = emitHealth(`Revision finished for ${STEP_TITLES[params.stepId]}`);
 
   emit({
     agent: 'system',

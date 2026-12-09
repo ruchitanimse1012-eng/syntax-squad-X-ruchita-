@@ -96,67 +96,257 @@ function buildSchedule(
   if (round === 1 && issues.length === 0) {
     if (evening) {
       return [
-        { start: '18:00', end: '19:00', title: `Guest Arrival & Welcome Drinks (${input.guests} guests)`, owner: 'Hospitality Host' },
-        { start: '18:45', end: '19:45', title: 'Icebreakers & Photo Booth', owner: 'Event Coordinator' },
-        { start: '19:45', end: '21:00', title: 'Dinner & Appetizer Service', owner: 'Catering Captain' },
-        { start: '21:00', end: '22:30', title: 'Music Set & Celebration Highlight', owner: 'Entertainment Lead' },
+        {
+          start: '18:00',
+          end: '19:00',
+          title: `Guest Arrival & Welcome Drinks (${input.guests} guests)`,
+          owner: 'Hospitality Host',
+        },
+        {
+          start: '18:45',
+          end: '19:45',
+          title: 'Icebreakers & Photo Booth',
+          owner: 'Event Coordinator',
+        },
+        {
+          start: '19:45',
+          end: '21:00',
+          title: 'Dinner & Appetizer Service',
+          owner: 'Catering Captain',
+        },
+        {
+          start: '21:00',
+          end: '22:30',
+          title: 'Music Set & Celebration Highlight',
+          owner: 'Entertainment Lead',
+        },
       ];
     }
     if (hackathon) {
       return [
-        { start: '09:00', end: '10:00', title: `Check-In & Breakfast (${input.guests} guests)`, owner: 'Registration Lead' },
-        { start: '09:45', end: '10:30', title: 'Opening Keynote & Rules Briefing', owner: 'MC / Host' },
-        { start: '10:30', end: '13:30', title: 'Build Sprint Block 1', owner: 'Tech Mentors' },
-        { start: '13:30', end: '14:15', title: 'Lunch Service', owner: 'Catering Lead' },
-        { start: '14:15', end: '18:00', title: 'Build Sprint Block 2 & Code Freeze', owner: 'Track Captains' },
-        { start: '18:00', end: '19:30', title: 'Team Demos & Awards', owner: 'Stage Lead' },
+        {
+          start: '09:00',
+          end: '10:00',
+          title: `Check-In & Breakfast (${input.guests} guests)`,
+          owner: 'Registration Lead',
+        },
+        {
+          start: '09:45',
+          end: '10:30',
+          title: 'Opening Keynote & Rules Briefing',
+          owner: 'MC / Host',
+        },
+        {
+          start: '10:30',
+          end: '13:30',
+          title: 'Build Sprint Block 1',
+          owner: 'Tech Mentors',
+        },
+        {
+          start: '13:30',
+          end: '14:15',
+          title: 'Lunch Service',
+          owner: 'Catering Lead',
+        },
+        {
+          start: '14:15',
+          end: '18:00',
+          title: 'Build Sprint Block 2 & Code Freeze',
+          owner: 'Track Captains',
+        },
+        {
+          start: '18:00',
+          end: '19:30',
+          title: 'Team Demos & Awards',
+          owner: 'Stage Lead',
+        },
       ];
     }
     return [
-      { start: '09:00', end: '10:00', title: `Registration & Coffee (${input.guests} guests)`, owner: 'Welcome Desk' },
-      { start: '09:45', end: '10:45', title: `${input.eventType} Kickoff Keynote`, owner: 'Program Lead' },
-      { start: '10:45', end: '12:30', title: 'Interactive Workshop Tracks', owner: 'Facilitators' },
-      { start: '12:30', end: '13:30', title: 'Networking Lunch', owner: 'Catering Lead' },
-      { start: '13:30', end: '16:00', title: 'Afternoon Showcase & Closing', owner: 'Host Team' },
+      {
+        start: '09:00',
+        end: '10:00',
+        title: `Registration & Coffee (${input.guests} guests)`,
+        owner: 'Welcome Desk',
+      },
+      {
+        start: '09:45',
+        end: '10:45',
+        title: `${input.eventType} Kickoff Keynote`,
+        owner: 'Program Lead',
+      },
+      {
+        start: '10:45',
+        end: '12:30',
+        title: 'Interactive Workshop Tracks',
+        owner: 'Facilitators',
+      },
+      {
+        start: '12:30',
+        end: '13:30',
+        title: 'Networking Lunch',
+        owner: 'Catering Lead',
+      },
+      {
+        start: '13:30',
+        end: '16:00',
+        title: 'Afternoon Showcase & Closing',
+        owner: 'Host Team',
+      },
     ];
   }
 
   // Round 2+ (clean, non-overlapping, with setup & teardown buffers)
   if (evening) {
     return [
-      { start: '16:45', end: '18:00', title: 'Venue Rigging, Setup & Soundcheck Buffer', owner: 'Event Producer' },
-      { start: '18:00', end: '18:45', title: `Guest Arrival & Welcome Drinks (${input.guests} guests)`, owner: 'Hospitality Host' },
-      { start: '18:45', end: '19:45', title: 'Icebreakers & Photo Moments', owner: 'Event Coordinator' },
-      { start: '19:45', end: '21:00', title: `Dinner & Heavy Appetizers${revisionNote}`, owner: 'Catering Captain' },
-      { start: '21:00', end: '21:30', title: 'Toasts & Highlight Moment', owner: 'MC / Host' },
-      { start: '21:30', end: '23:00', title: 'Live Set & Social Mixer', owner: 'Entertainment Lead' },
-      { start: '23:00', end: '23:45', title: 'Guest Farewell & Venue Teardown', owner: 'Event Producer' },
+      {
+        start: '16:45',
+        end: '18:00',
+        title: 'Venue Rigging, Setup & Soundcheck Buffer',
+        owner: 'Event Producer',
+      },
+      {
+        start: '18:00',
+        end: '18:45',
+        title: `Guest Arrival & Welcome Drinks (${input.guests} guests)`,
+        owner: 'Hospitality Host',
+      },
+      {
+        start: '18:45',
+        end: '19:45',
+        title: 'Icebreakers & Photo Moments',
+        owner: 'Event Coordinator',
+      },
+      {
+        start: '19:45',
+        end: '21:00',
+        title: `Dinner & Heavy Appetizers${revisionNote}`,
+        owner: 'Catering Captain',
+      },
+      {
+        start: '21:00',
+        end: '21:30',
+        title: 'Toasts & Highlight Moment',
+        owner: 'MC / Host',
+      },
+      {
+        start: '21:30',
+        end: '23:00',
+        title: 'Live Set & Social Mixer',
+        owner: 'Entertainment Lead',
+      },
+      {
+        start: '23:00',
+        end: '23:45',
+        title: 'Guest Farewell & Venue Teardown',
+        owner: 'Event Producer',
+      },
     ];
   }
 
   if (hackathon) {
     return [
-      { start: '08:00', end: '09:00', title: 'Vendor Load-In, Wi-Fi & A/V Soundcheck Buffer', owner: 'Ops Producer' },
-      { start: '09:00', end: '09:45', title: `Check-In, Badges & Breakfast (${input.guests} guests)`, owner: 'Registration Lead' },
-      { start: '09:45', end: '10:15', title: `Opening Keynote & Rules Briefing${revisionNote}`, owner: 'MC / Host' },
-      { start: '10:15', end: '13:30', title: 'Build Sprint Block 1 + Mentor Office Hours', owner: 'Tech Mentors' },
-      { start: '13:30', end: '14:15', title: 'Lunch Service & Team Sync', owner: 'Catering Lead' },
-      { start: '14:15', end: '18:00', title: 'Build Sprint Block 2 & Code Freeze Prep', owner: 'Track Captains' },
-      { start: '18:00', end: '19:30', title: 'Live Team Demos & Judging', owner: 'Stage Lead' },
-      { start: '19:30', end: '20:15', title: 'Awards & Closing Networking', owner: 'Host Team' },
-      { start: '20:15', end: '21:00', title: 'Venue Teardown & Equipment Sign-Off', owner: 'Ops Producer' },
+      {
+        start: '08:00',
+        end: '09:00',
+        title: 'Vendor Load-In, Wi-Fi & A/V Soundcheck Buffer',
+        owner: 'Ops Producer',
+      },
+      {
+        start: '09:00',
+        end: '09:45',
+        title: `Check-In, Badges & Breakfast (${input.guests} guests)`,
+        owner: 'Registration Lead',
+      },
+      {
+        start: '09:45',
+        end: '10:15',
+        title: `Opening Keynote & Rules Briefing${revisionNote}`,
+        owner: 'MC / Host',
+      },
+      {
+        start: '10:15',
+        end: '13:30',
+        title: 'Build Sprint Block 1 + Mentor Office Hours',
+        owner: 'Tech Mentors',
+      },
+      {
+        start: '13:30',
+        end: '14:15',
+        title: 'Lunch Service & Team Sync',
+        owner: 'Catering Lead',
+      },
+      {
+        start: '14:15',
+        end: '18:00',
+        title: 'Build Sprint Block 2 & Code Freeze Prep',
+        owner: 'Track Captains',
+      },
+      {
+        start: '18:00',
+        end: '19:30',
+        title: 'Live Team Demos & Judging',
+        owner: 'Stage Lead',
+      },
+      {
+        start: '19:30',
+        end: '20:15',
+        title: 'Awards & Closing Networking',
+        owner: 'Host Team',
+      },
+      {
+        start: '20:15',
+        end: '21:00',
+        title: 'Venue Teardown & Equipment Sign-Off',
+        owner: 'Ops Producer',
+      },
     ];
   }
 
   return [
-    { start: '08:00', end: '09:00', title: 'Pre-Doors Setup, A/V Mic Check & Signage Buffer', owner: 'Ops Lead' },
-    { start: '09:00', end: '09:45', title: `Doors Open & Registration (${input.guests} guests)`, owner: 'Welcome Desk' },
-    { start: '09:45', end: '10:45', title: `${input.eventType} Kickoff Keynote${revisionNote}`, owner: 'Program Lead' },
-    { start: '10:45', end: '12:15', title: 'Interactive Workshop & Breakouts', owner: 'Facilitators' },
+    {
+      start: '08:00',
+      end: '09:00',
+      title: 'Pre-Doors Setup, A/V Mic Check & Signage Buffer',
+      owner: 'Ops Lead',
+    },
+    {
+      start: '09:00',
+      end: '09:45',
+      title: `Doors Open & Registration (${input.guests} guests)`,
+      owner: 'Welcome Desk',
+    },
+    {
+      start: '09:45',
+      end: '10:45',
+      title: `${input.eventType} Kickoff Keynote${revisionNote}`,
+      owner: 'Program Lead',
+    },
+    {
+      start: '10:45',
+      end: '12:15',
+      title: 'Interactive Workshop & Breakouts',
+      owner: 'Facilitators',
+    },
     { start: '12:15', end: '13:15', title: 'Networking Lunch', owner: 'Catering Lead' },
-    { start: '13:15', end: '15:30', title: 'Afternoon Showcase & Action Planning', owner: 'Program Lead' },
-    { start: '15:30', end: '16:15', title: 'Closing Mixer & Feedback', owner: 'Host Team' },
-    { start: '16:15', end: '17:00', title: 'Room Reset & Vendor Load-Out', owner: 'Ops Lead' },
+    {
+      start: '13:15',
+      end: '15:30',
+      title: 'Afternoon Showcase & Action Planning',
+      owner: 'Program Lead',
+    },
+    {
+      start: '15:30',
+      end: '16:15',
+      title: 'Closing Mixer & Feedback',
+      owner: 'Host Team',
+    },
+    {
+      start: '16:15',
+      end: '17:00',
+      title: 'Room Reset & Vendor Load-Out',
+      owner: 'Ops Lead',
+    },
   ];
 }
 
@@ -173,10 +363,26 @@ function buildBudget(
   // Round 1 intentionally overshoots budget and omits the 5-10% contingency reserve
   if (round === 1 && issues.length === 0) {
     return [
-      { category: 'Venue Rental & Utilities', amount: Math.round(total * 0.34), note: `Space rental for ${input.guests} guests.` },
-      { category: 'Food & Beverage Catering', amount: Math.round(total * 0.44), note: `Meals across ${scheduleBlocks} scheduled blocks.` },
-      { category: 'A/V, Stage & Tech', amount: Math.round(total * 0.14), note: 'Sound, projection, and lighting.' },
-      { category: 'Decor, Signage & Staffing', amount: Math.round(total * 0.14), note: 'On-site crew and signage (exceeds cap, 0% reserve).' },
+      {
+        category: 'Venue Rental & Utilities',
+        amount: Math.round(total * 0.34),
+        note: `Space rental for ${input.guests} guests.`,
+      },
+      {
+        category: 'Food & Beverage Catering',
+        amount: Math.round(total * 0.44),
+        note: `Meals across ${scheduleBlocks} scheduled blocks.`,
+      },
+      {
+        category: 'A/V, Stage & Tech',
+        amount: Math.round(total * 0.14),
+        note: 'Sound, projection, and lighting.',
+      },
+      {
+        category: 'Decor, Signage & Staffing',
+        amount: Math.round(total * 0.14),
+        note: 'On-site crew and signage (exceeds cap, 0% reserve).',
+      },
     ];
   }
 
@@ -248,19 +454,55 @@ function buildChecklist(
   // Round 1 intentionally misses an owner & omits dietary/safety items
   if (round === 1 && issues.length === 0) {
     return [
-      { task: `Lock venue contract for ${input.guests} guests on ${input.date}`, owner: 'Operations Lead', due: clampDueDate(input.date, 10) },
-      { task: `Finalize catering menu within ${formatINR(cateringAmount)}`, owner: 'Catering Lead', due: clampDueDate(input.date, 7) },
-      { task: `Send venue map and ${firstStart} arrival details to guests`, owner: '', due: clampDueDate(input.date, 5) },
-      { task: 'Confirm A/V cables and run-of-show cue sheet', owner: 'Tech Lead', due: clampDueDate(input.date, 2) },
+      {
+        task: `Lock venue contract for ${input.guests} guests on ${input.date}`,
+        owner: 'Operations Lead',
+        due: clampDueDate(input.date, 10),
+      },
+      {
+        task: `Finalize catering menu within ${formatINR(cateringAmount)}`,
+        owner: 'Catering Lead',
+        due: clampDueDate(input.date, 7),
+      },
+      {
+        task: `Send venue map and ${firstStart} arrival details to guests`,
+        owner: '',
+        due: clampDueDate(input.date, 5),
+      },
+      {
+        task: 'Confirm A/V cables and run-of-show cue sheet',
+        owner: 'Tech Lead',
+        due: clampDueDate(input.date, 2),
+      },
     ];
   }
 
   const items: ChecklistItem[] = [
-    { task: `Lock venue contract for ${input.guests} guests on ${input.date}`, owner: 'Operations Lead', due: clampDueDate(input.date, 10) },
-    { task: `Finalize catering menu within ${formatINR(cateringAmount)} allocation`, owner: 'Catering Lead', due: clampDueDate(input.date, 7) },
-    { task: `Collect dietary allergies, vegan/GF counts & ADA needs from ${input.guests} guests`, owner: 'Hospitality Lead', due: clampDueDate(input.date, 6) },
-    { task: `Send calendar invite and arrival guide for ${firstStart} ops call`, owner: 'Comms Lead', due: clampDueDate(input.date, 5) },
-    { task: 'Confirm A/V equipment manifest, backup mics, and run-of-show cue sheet', owner: 'Tech Lead', due: clampDueDate(input.date, 2) },
+    {
+      task: `Lock venue contract for ${input.guests} guests on ${input.date}`,
+      owner: 'Operations Lead',
+      due: clampDueDate(input.date, 10),
+    },
+    {
+      task: `Finalize catering menu within ${formatINR(cateringAmount)} allocation`,
+      owner: 'Catering Lead',
+      due: clampDueDate(input.date, 7),
+    },
+    {
+      task: `Collect dietary allergies, vegan/GF counts & ADA needs from ${input.guests} guests`,
+      owner: 'Hospitality Lead',
+      due: clampDueDate(input.date, 6),
+    },
+    {
+      task: `Send calendar invite and arrival guide for ${firstStart} ops call`,
+      owner: 'Comms Lead',
+      due: clampDueDate(input.date, 5),
+    },
+    {
+      task: 'Confirm A/V equipment manifest, backup mics, and run-of-show cue sheet',
+      owner: 'Tech Lead',
+      due: clampDueDate(input.date, 2),
+    },
     {
       task: /outdoor|rooftop/i.test(input.notes)
         ? 'Confirm indoor rain-backup venue & wind-safe decor anchors'
@@ -268,7 +510,11 @@ function buildChecklist(
       owner: 'Safety & Ops Lead',
       due: clampDueDate(input.date, 1),
     },
-    { task: 'Set up registration desk, wayfinding signage, and host briefing', owner: 'Welcome Lead', due: clampDueDate(input.date, 0) },
+    {
+      task: 'Set up registration desk, wayfinding signage, and host briefing',
+      owner: 'Welcome Lead',
+      due: clampDueDate(input.date, 0),
+    },
   ];
 
   const customIssue = issues.find(
@@ -322,7 +568,8 @@ export function backupDevilsAdvocate(
       issues: [
         {
           severity: 'major',
-          problem: 'Tight staffing vs decor margin remains after 3 rounds—requires human decision.',
+          problem:
+            'Tight staffing vs decor margin remains after 3 rounds—requires human decision.',
           fix: 'Flagged for human attention at the approval gate.',
         },
       ],
@@ -331,14 +578,17 @@ export function backupDevilsAdvocate(
 
   if (stepId === 'schedule') {
     const items = output as ScheduleItem[];
-    const hasSetup = items.some((i) => /(setup|load-in|soundcheck|buffer)/i.test(i.title));
+    const hasSetup = items.some((i) =>
+      /(setup|load-in|soundcheck|buffer)/i.test(i.title)
+    );
     if (!hasSetup) {
       return {
         verdict: 'fail',
         issues: [
           {
             severity: 'major',
-            problem: 'No pre-doors setup or A/V soundcheck buffer before guests arrive.',
+            problem:
+              'No pre-doors setup or A/V soundcheck buffer before guests arrive.',
             fix: 'Add a 60-minute setup & A/V soundcheck block before doors open.',
           },
         ],
@@ -369,7 +619,9 @@ export function backupDevilsAdvocate(
   const items = output as ChecklistItem[];
   const issues: ReviewIssue[] = [];
   const hasDietary = items.some((i) => /(dietary|allerg|ada)/i.test(i.task));
-  const hasSafety = items.some((i) => /(rain|first-aid|backup|emergency)/i.test(i.task));
+  const hasSafety = items.some((i) =>
+    /(rain|first-aid|backup|emergency)/i.test(i.task)
+  );
 
   if (!hasDietary) {
     issues.push({
