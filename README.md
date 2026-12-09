@@ -1,3 +1,4 @@
+<img width="2940" height="1680" alt="image" src="https://github.com/user-attachments/assets/a31310fd-ed53-46c7-b586-6440eed09e69" />
 # The Agent Trio — AI Event Planner
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-ea580c.svg)](LICENSE)
